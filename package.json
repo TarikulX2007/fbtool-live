@@ -1,0 +1,19 @@
+{
+  "name": "fb-tool-js",
+  "version": "1.0.0",
+  "description": "FBTOOL OTP bot — Node.js port of app.py, using the telebot (npm) library",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "webhook": "node index.js --webhook",
+    "poll": "node index.js --poll"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "tar": "^7.4.3",
+    "telebot": "^1.4.1"
+  },
+  "license": "MIT"
+}

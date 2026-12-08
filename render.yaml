@@ -1,0 +1,20 @@
+# Render Blueprint — নতুন project (আগেরটার সাথে সম্পর্ক নেই)
+services:
+  - type: web
+    name: fb-tool-live
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node seed_db.js && node index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # bot offline (শুধু API) — Telegram-এর সাথে conflict এড়াতে
+      - key: BOT_TOKEN
+        value: ""
+      - key: PUBLIC_URL
+        value: ""
+      - key: SEED_API_KEY
+        value: "FBTOOLDEMO8K"
+      - key: SEED_USER_ID
+        value: "8037760547"
