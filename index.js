@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const {
-  BOT_TOKEN, ADMIN_ID, GROUP_CHAT_ID, PUBLIC_URL, PORT, DATA_DIR, makeEnv,
+  BOT_TOKEN, NOTIFY_TOKEN, ADMIN_ID, GROUP_CHAT_ID, PUBLIC_URL, PORT, DATA_DIR, makeEnv,
   BACKUP_ENABLED,
 } = require("./config");
 const { log } = require("./util");
@@ -54,7 +54,9 @@ async function main() {
 
   // ---------------- run_server ----------------
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (BOT_TOKEN && !BOT_TOKEN.includes("PASTE_")) await restore_backup(BOT_TOKEN, GROUP_CHAT_ID);
+  // ব্যাকআপ/রিস্টোরের জন্য NOTIFY_TOKEN ব্যবহার (BOT_TOKEN খালি থাকলেও ডেটা স্থায়ী হয়)
+  const backupTok = NOTIFY_TOKEN || BOT_TOKEN;
+  if (backupTok && !backupTok.includes("PASTE_")) await restore_backup(backupTok, GROUP_CHAT_ID);
 
   const db = main_db();
   const env = makeEnv({ db, tenant: "main", public_url: PUBLIC_URL, simulate: useSimulate });
@@ -93,7 +95,7 @@ async function main() {
 
   // ব্যাকগ্রাউন্ড লুপ
   poll_loop();
-  if (BACKUP_ENABLED && BOT_TOKEN && !BOT_TOKEN.includes("PASTE_")) backup_loop(env);
+  if (BACKUP_ENABLED && backupTok && !backupTok.includes("PASTE_")) backup_loop(env);
   if (PUBLIC_URL) keepalive_loop(PUBLIC_URL);
 
   let shutting = false;
