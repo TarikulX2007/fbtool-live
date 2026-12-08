@@ -10,6 +10,9 @@ const fs = require("fs");
 const BOT_TOKEN = process.env.BOT_TOKEN !== undefined
   ? process.env.BOT_TOKEN
   : "9070743034:AAHIXuBAXiihJelkniQRShxTLcN5t3hnYxo";
+// শুধু Telegram-এ notification (নাম্বার/OTP মেসেজ) পাঠানোর token।
+// Update-গ্রহণ (polling/webhook) হয়না — তাই TBC-র সাথে conflict করে না।
+const NOTIFY_TOKEN = process.env.NOTIFY_TOKEN !== undefined ? process.env.NOTIFY_TOKEN : "";
 const ADMIN_ID = parseInt(process.env.ADMIN_ID || "8037760547", 10);
 const GROUP_CHAT_ID = process.env.GROUP_CHAT_ID || "-1005629253025";
 const BOT_USERNAME = process.env.BOT_USERNAME || "Demononfree_bot";
@@ -185,6 +188,7 @@ function makeEnv(overrides = {}) {
   return Object.assign({
     db: null,
     bot_token: String(overrides.bot_token || BOT_TOKEN),
+    notify_token: String(overrides.notify_token !== undefined ? overrides.notify_token : NOTIFY_TOKEN),
     admin_id: ADMIN_ID,
     group_chat_id: GROUP_CHAT_ID,
     tenant: "main",
@@ -199,7 +203,7 @@ function makeEnv(overrides = {}) {
 }
 
 module.exports = {
-  BOT_TOKEN, ADMIN_ID, GROUP_CHAT_ID, BOT_USERNAME,
+  BOT_TOKEN, NOTIFY_TOKEN, ADMIN_ID, GROUP_CHAT_ID, BOT_USERNAME,
   PUBLIC_URL, WEBHOOK_SECRET, POLL_SECRET, REGISTER_SECRET, PORT, SIMULATE, REFERRAL_BONUS,
   APK_FILE_ID, SOURCE_FILE_ID, BACKUP_ENABLED, BACKUP_INTERVAL, BACKUP_FILENAME,
   APP_DIR, DATA_DIR, DB_PATH, TG_API, PANEL_ORDER, PANEL_DEFAULTS,

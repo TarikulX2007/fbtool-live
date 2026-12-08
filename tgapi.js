@@ -8,7 +8,8 @@ const { EMOJI_ID_MAP } = require("./data");
 const { set_state } = require("./db");
 
 async function tgCall(env, method, payload = {}, attempt = 0) {
-  const token = String(env.bot_token || "").trim();
+  // notification পাঠানোর আলাদা token থাকলে সেটা ব্যবহার (আপডেট-গ্রহণের সাথে সম্পর্কহীন)
+  const token = String(env.notify_token || env.bot_token || "").trim();
   if (!token || token.includes("PASTE_")) return null;
   const url = `${TG_API}/bot${token}/${method}`;
   let status = 0, body = "";
@@ -82,7 +83,7 @@ async function send_message(env, chat_id, text, reply_markup = null, extra = nul
 }
 
 async function send_document(env, chat_id, filename, content, caption = "", reply_markup = null) {
-  const token = String(env.bot_token || "").trim();
+  const token = String(env.notify_token || env.bot_token || "").trim();
   if (!token || token.includes("PASTE_")) return null;
   const [raw, html] = html_payload(caption);
   if (typeof content === "string") content = Buffer.from(content, "utf8");
