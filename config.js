@@ -20,6 +20,8 @@ let PUBLIC_URL = process.env.PUBLIC_URL !== undefined
   : "https://confidentiality-brian-ist-presents.trycloudflare.com";
 const WEBHOOK_SECRET = "fbtool_webhook_2026_secret";
 const POLL_SECRET = "fbtool_poll_2026_secret";
+// TBC bot-এর API বাটন থেকে ইউজার register করে নিজের key নেওয়ার জন্য
+const REGISTER_SECRET = process.env.REGISTER_SECRET || "fbtool_register_2026_secret";
 
 const PORT = 10000;
 let SIMULATE = false;
@@ -198,7 +200,7 @@ function makeEnv(overrides = {}) {
 
 module.exports = {
   BOT_TOKEN, ADMIN_ID, GROUP_CHAT_ID, BOT_USERNAME,
-  PUBLIC_URL, WEBHOOK_SECRET, POLL_SECRET, PORT, SIMULATE, REFERRAL_BONUS,
+  PUBLIC_URL, WEBHOOK_SECRET, POLL_SECRET, REGISTER_SECRET, PORT, SIMULATE, REFERRAL_BONUS,
   APK_FILE_ID, SOURCE_FILE_ID, BACKUP_ENABLED, BACKUP_INTERVAL, BACKUP_FILENAME,
   APP_DIR, DATA_DIR, DB_PATH, TG_API, PANEL_ORDER, PANEL_DEFAULTS,
   SCHEMA_VERSION, SCHEMA, makeEnv,

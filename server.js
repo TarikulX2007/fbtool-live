@@ -9,7 +9,7 @@ const tar = require("tar");
 const {
   DATA_DIR, APP_DIR, APK_FILE_ID, SOURCE_FILE_ID, BACKUP_ENABLED,
   BACKUP_INTERVAL, BACKUP_FILENAME, WEBHOOK_SECRET, POLL_SECRET, TG_API,
-  PANEL_ORDER,
+  PANEL_ORDER, REGISTER_SECRET,
 } = require("./config");
 const {
   log, sleep, digits, today_local, PanelError, ApiError, esc,
@@ -20,7 +20,7 @@ const {
   touch_user, reset_daily, me_data, recent_otps_for_numbers,
   recent_otp_for_number, user_numbers, user_withdrawals, enabled_methods,
   withdraw_enabled, min_withdraw, create_withdrawal, get_float_setting,
-  total_dirty, get_db, record_number,
+  total_dirty, get_db, record_number, ensure_user,
 } = require("./db");
 const {
   fetch_ranges, panel_name, allocate, public_panels,
@@ -355,6 +355,20 @@ async function handle_http(env, method, pathName, query, headers, body) {
     ensure_schema(env);
     const delivered = await poll_once(env);
     return json_response({ ok: true, delivered });
+  }
+  if (pathName === "/internal/register" && method === "POST") {
+    if (!REGISTER_SECRET || headers["x-register-secret"] !== REGISTER_SECRET) return text_response("Forbidden", 403);
+    let payload = {};
+    try { payload = JSON.parse(body.toString("utf8") || "{}"); } catch (e) { return text_response("Bad request", 400); }
+    const tid = parseInt(payload.telegram_id, 10);
+    if (!tid) return json_response({ ok: false, error: "telegram_id required" }, 400);
+    try {
+      ensure_schema(env);
+      const user = ensure_user(env, tid, String(payload.username || ""), String(payload.first_name || ""));
+      return json_response({ ok: true, api_key: user.api_key, telegram_id: user.telegram_id, balance: parseFloat(user.balance || 0) });
+    } catch (err) {
+      return json_response({ ok: false, error: err.message || "register failed" }, 500);
+    }
   }
   if (pathName.startsWith("/api/")) {
     try {
