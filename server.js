@@ -471,12 +471,12 @@ function safe_extract_tar(data) {
   }
 }
 
-async function restore_backup(token, group_chat_id) {
+async function restore_backup(token, _group_chat_id) {
   if (!BACKUP_ENABLED) return false;
   if (!token || token.includes("PASTE_")) return false;
-  // গ্রুপে access না থাকলে অ্যাডমিনের personal chat-এ ব্যাকআপ রাখি (বট সেখানে messages পাঠাতে পারে)।
-  const candidates = [group_chat_id, Number(process.env.ADMIN_ID) || 8037760547].filter(Boolean);
-  const stub = { bot_token: token, admin_id: 0, group_chat_id: String(group_chat_id), tenant: "main", panels: {} };
+  // ব্যাকআপ শুধু অ্যাডমিনের ইনবক্স/ব্যক্তিগত চ্যাটে — গ্রুপ/ইউজারে নয়।
+  const candidates = [Number(process.env.ADMIN_ID) || 8037760547].filter(Boolean);
+  const stub = { bot_token: token, admin_id: candidates[0] || 0, group_chat_id: "", tenant: "main", panels: {} };
   let chat = null;
   let target = null;
   for (const cid of candidates) {
@@ -496,7 +496,7 @@ async function restore_backup(token, group_chat_id) {
     safe_extract_tar(data);
     BACKUP_STATE.chat_id = target;
     BACKUP_STATE.last_message_id = parseInt(pinned.message_id || 0, 10);
-    log("restored backup from chat", String(target));
+    log("restored backup from admin chat", String(target));
     return true;
   } catch (err) {
     log("restore failed", err.stack || err.message);
@@ -508,8 +508,8 @@ async function backup_once(env, force = false) {
   if (!BACKUP_ENABLED) return false;
   const token = String(env.notify_token || env.bot_token || "").trim();
   if (!token || token.includes("PASTE_")) return false;
-  // গ্রুপ unreachable হলে অ্যাডমিন personal chat-এ ব্যাকআপ
-  const candidates = [BACKUP_STATE.chat_id, env.group_chat_id, env.admin_id].filter(Boolean);
+  // ব্যাকআপ শুধু অ্যাডমিনের ইনবক্সে — গ্রুপ/ইউজারে কখনো যাবে না।
+  const candidates = [env.admin_id].filter(Boolean);
   const dirty = total_dirty();
   if (!force && dirty === BACKUP_STATE.last_dirty) return false;
   if (!force && Date.now() - BACKUP_STATE.last_at < 30000) return false;
@@ -526,16 +526,17 @@ async function backup_once(env, force = false) {
     }
     if (!result) return false;
     const new_id = parseInt(result.message_id || 0, 10);
+    // অ্যাডমিন personal chat-এ pin সাধারণত কাজ করে না — fail হলে ignore
     try { await pin_chat_message(env, usedChat, new_id); } catch (e) { /* ignore */ }
     const old_id = BACKUP_STATE.last_message_id;
-    if (old_id && old_id !== new_id && BACKUP_STATE.chat_id && String(BACKUP_STATE.chat_id) === String(usedChat)) {
+    if (old_id && old_id !== new_id && String(BACKUP_STATE.chat_id) === String(usedChat)) {
       try { await delete_message(env, usedChat, old_id); } catch (e) { /* ignore */ }
     }
     BACKUP_STATE.chat_id = usedChat;
     BACKUP_STATE.last_message_id = new_id;
     BACKUP_STATE.last_dirty = dirty;
     BACKUP_STATE.last_at = Date.now();
-    log("backup uploaded", data.length, "bytes to", String(usedChat));
+    log("backup uploaded", data.length, "bytes to admin chat", String(usedChat));
     return true;
   } catch (err) {
     log("backup failed", err.stack || err.message);

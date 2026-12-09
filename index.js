@@ -59,7 +59,7 @@ async function main() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   // ব্যাকআপ/রিস্টোরের জন্য NOTIFY_TOKEN ব্যবহার (BOT_TOKEN খালি থাকলেও ডেটা স্থায়ী হয়)
   const backupTok = NOTIFY_TOKEN || BOT_TOKEN;
-  if (backupTok && !backupTok.includes("PASTE_")) await restore_backup(backupTok, GROUP_CHAT_ID);
+  if (backupTok && !backupTok.includes("PASTE_")) await restore_backup(backupTok, "");
   // GitHub snapshot সবচেয়ে authoritative — Telegram fallback-এর পরে রিস্টোর করি
   await restoreGithubDb();
 
