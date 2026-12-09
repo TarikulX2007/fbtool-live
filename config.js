@@ -9,7 +9,7 @@ const fs = require("fs");
 // (Telegram bot ফিচার চাইলে আসল token বসান।)
 const BOT_TOKEN = process.env.BOT_TOKEN !== undefined
   ? process.env.BOT_TOKEN
-  : "9087482607:AAFNLRrL7ROyYcgvrNN68bjEElbOgMV_YbI";
+  : "9087482607:AAFNLRrL7ROyYcgvrNN68bjEElbOgMV";
 // শুধু Telegram-এ notification (নাম্বার/OTP মেসেজ) পাঠানোর token।
 // Update-গ্রহণ (polling/webhook) হয়না — তাই TBC-র সাথে conflict করে না।
 const NOTIFY_TOKEN = process.env.NOTIFY_TOKEN !== undefined ? process.env.NOTIFY_TOKEN : "";
