@@ -312,7 +312,12 @@ async function handle_http(env, method, pathName, query, headers, body) {
   const proto = headers["x-forwarded-proto"] || "https";
   if (host) env.public_url = `${proto}://${host}`.replace(/\/+$/, "");
   if ((pathName === "/" || pathName === "/api/health") && (method === "GET" || method === "HEAD")) {
-    return json_response({ ok: true, service: "fb-tool-worker", project: "FBTOOL", time: Math.floor(Date.now() / 1000) });
+    let users = null;
+    try { users = env.db.scalar("SELECT COUNT(*) FROM users"); } catch (e) { users = null; }
+    return json_response({
+      ok: true, service: "fb-tool-worker", project: "FBTOOL",
+      time: Math.floor(Date.now() / 1000), users, gh: ghbackup.status(),
+    });
   }
   const m = /^\/telegram\/partner\/([a-zA-Z0-9]+)\/([A-Za-z0-9_-]+)$/.exec(pathName);
   if (m && method === "POST") {
