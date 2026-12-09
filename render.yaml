@@ -18,3 +18,13 @@ services:
         value: "FBTOOLDEMO8K"
       - key: SEED_USER_ID
         value: "8037760547"
+      # GitHub persistence (Render free disk ephemeral)
+      - key: GH_OWNER
+        value: TarikulX2007
+      - key: GH_REPO
+        value: fbtool-backup
+      - key: GH_BRANCH
+        value: backup-live
+      - key: GH_PATH
+        value: fbtool-live.sqlite.gz
+      # GH_TOKEN Render dashboard-এ secret হিসেবে সেট করা (repo-তে নয়)

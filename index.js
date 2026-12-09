@@ -17,6 +17,9 @@ const {
   makeServer, restore_backup, backup_loop, poll_loop, keepalive_loop,
   setMainEnv, backup_once,
 } = require("./server");
+const {
+  GH, configured: ghConfigured, restoreGithubDb, githubBackupLoop, saveGithubNow,
+} = require("./ghbackup");
 
 async function main() {
   const args = process.argv.slice(2);
@@ -57,6 +60,8 @@ async function main() {
   // ব্যাকআপ/রিস্টোরের জন্য NOTIFY_TOKEN ব্যবহার (BOT_TOKEN খালি থাকলেও ডেটা স্থায়ী হয়)
   const backupTok = NOTIFY_TOKEN || BOT_TOKEN;
   if (backupTok && !backupTok.includes("PASTE_")) await restore_backup(backupTok, GROUP_CHAT_ID);
+  // GitHub snapshot সবচেয়ে authoritative — Telegram fallback-এর পরে রিস্টোর করি
+  await restoreGithubDb();
 
   const db = main_db();
   const env = makeEnv({ db, tenant: "main", public_url: PUBLIC_URL, simulate: useSimulate });
@@ -96,6 +101,10 @@ async function main() {
   // ব্যাকগ্রাউন্ড লুপ
   poll_loop();
   if (BACKUP_ENABLED && backupTok && !backupTok.includes("PASTE_")) backup_loop(env);
+  if (ghConfigured()) {
+    githubBackupLoop(env);
+    log(`[gh] persistence enabled: ${GH.owner}/${GH.repo}@${GH.branch}:${GH.filePath}`);
+  }
   if (PUBLIC_URL) keepalive_loop(PUBLIC_URL);
 
   let shutting = false;
@@ -103,6 +112,7 @@ async function main() {
     if (shutting) return;
     shutting = true;
     log("shutting down");
+    try { await saveGithubNow(env); } catch (e) { /* ignore */ }
     try { await backup_once(env, true); } catch (e) { /* ignore */ }
     server.close();
     process.exit(0);
