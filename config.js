@@ -9,13 +9,13 @@ const fs = require("fs");
 // (Telegram bot ফিচার চাইলে আসল token বসান।)
 const BOT_TOKEN = process.env.BOT_TOKEN !== undefined
   ? process.env.BOT_TOKEN
-  : "9070743034:AAHIXuBAXiihJelkniQRShxTLcN5t3hnYxo";
+  : "9087482607:AAFNLRrL7ROyYcgvrNN68bjEElbOgMV_YbI";
 // শুধু Telegram-এ notification (নাম্বার/OTP মেসেজ) পাঠানোর token।
 // Update-গ্রহণ (polling/webhook) হয়না — তাই TBC-র সাথে conflict করে না।
 const NOTIFY_TOKEN = process.env.NOTIFY_TOKEN !== undefined ? process.env.NOTIFY_TOKEN : "";
 const ADMIN_ID = parseInt(process.env.ADMIN_ID || "8037760547", 10);
 const GROUP_CHAT_ID = process.env.GROUP_CHAT_ID || "-1005629253025";
-const BOT_USERNAME = process.env.BOT_USERNAME || "Demononfree_bot";
+const BOT_USERNAME = process.env.BOT_USERNAME || "FBTOOL_API0_BOT";
 
 // ডিপ্লয়ের পরে পাবলিক URL এখানে বসানো হয় (অথবা --webhook কল দিলে অটো সেভ হয়)
 let PUBLIC_URL = process.env.PUBLIC_URL !== undefined
