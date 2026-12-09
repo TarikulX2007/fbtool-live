@@ -34,6 +34,7 @@ const {
 } = require("./partners");
 const { notify_number, referral_link } = require("./botui");
 const { poll_once, handle_update, notify_admin_withdraw } = require("./handlers");
+const ghbackup = require("./ghbackup");
 
 const TMP_DIR = path.join(__dirname, ".tmp");
 fs.mkdirSync(TMP_DIR, { recursive: true });
@@ -133,7 +134,12 @@ async function handle_api(env, method, pathName, query, headers, body) {
   if (method === "OPTIONS") return new Response(204, Buffer.alloc(0), cors_headers());
   try {
     if (pathName === "/api/health") {
-      return json_response({ ok: true, service: "fb-tool-bot", time: Math.floor(Date.now() / 1000) });
+      let users = null;
+      try { users = env.db.scalar("SELECT COUNT(*) FROM users"); } catch (e) { users = null; }
+      return json_response({
+        ok: true, service: "fb-tool-bot", time: Math.floor(Date.now() / 1000),
+        users, gh: ghbackup.status(),
+      });
     }
     let user = current_user(env, headers, query);
     if (user.__partner) env = partner_env(env, user.__partner);

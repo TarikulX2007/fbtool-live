@@ -26,6 +26,18 @@ function configured() {
   return Boolean(GH.token && GH.owner && GH.repo);
 }
 
+// ডায়াগনস্টিক স্টেট (token ছাড়া) — /api/health এ দেখানো হয়
+const STATUS = { restored: false, at: null, error: null, restored_files: 0 };
+function status() {
+  return {
+    configured: configured(),
+    owner: GH.owner, repo: GH.repo, branch: GH.branch, path: GH.filePath,
+    has_token: Boolean(GH.token),
+    restored: STATUS.restored, restored_files: STATUS.restored_files,
+    at: STATUS.at, error: STATUS.error,
+  };
+}
+
 function headers() {
   return {
     Authorization: `token ${GH.token}`,
@@ -102,9 +114,16 @@ async function restoreGithubDb() {
       restored += 1;
       log("[gh] restored", target, bytes.length, "bytes");
     }
+    STATUS.restored = restored > 0;
+    STATUS.restored_files = restored;
+    STATUS.at = new Date().toISOString();
+    STATUS.error = null;
     log("[gh] restore done:", restored, "file(s)");
     return restored > 0;
   } catch (err) {
+    STATUS.restored = false;
+    STATUS.at = new Date().toISOString();
+    STATUS.error = err.message;
     log("[gh] restore failed:", err.message);
     return false;
   }
@@ -185,5 +204,5 @@ async function githubBackupLoop(env) {
 }
 
 module.exports = {
-  GH, configured, restoreGithubDb, saveSnapshotOfAll, saveGithubNow, githubBackupLoop,
+  GH, configured, status, restoreGithubDb, saveSnapshotOfAll, saveGithubNow, githubBackupLoop,
 };
