@@ -419,7 +419,7 @@ function makeServer(env) {
 // ==========================================================================
 // ব্যাকআপ, রিস্টোর
 // ==========================================================================
-const BACKUP_STATE = { last_message_id: 0, last_dirty: -1, last_at: 0 };
+const BACKUP_STATE = { last_message_id: 0, last_dirty: -1, last_at: 0, chat_id: "" };
 
 async function make_backup_bytes() {
   const tmpDir = fs.mkdtempSync(path.join(TMP_DIR, "bk-"));
@@ -462,10 +462,17 @@ function safe_extract_tar(data) {
 
 async function restore_backup(token, group_chat_id) {
   if (!BACKUP_ENABLED) return false;
-  if (!token || token.includes("PASTE_") || !group_chat_id) return false;
+  if (!token || token.includes("PASTE_")) return false;
+  // গ্রুপে access না থাকলে অ্যাডমিনের personal chat-এ ব্যাকআপ রাখি (বট সেখানে messages পাঠাতে পারে)।
+  const candidates = [group_chat_id, Number(process.env.ADMIN_ID) || 8037760547].filter(Boolean);
   const stub = { bot_token: token, admin_id: 0, group_chat_id: String(group_chat_id), tenant: "main", panels: {} };
-  const chat = await get_chat(stub, group_chat_id);
-  if (!chat) return false;
+  let chat = null;
+  let target = null;
+  for (const cid of candidates) {
+    const c = await get_chat(stub, cid);
+    if (c) { chat = c; target = cid; break; }
+  }
+  if (!chat || !target) return false;
   const pinned = chat.pinned_message || {};
   const doc = pinned.document || {};
   if (doc.file_name !== BACKUP_FILENAME) {
@@ -476,7 +483,9 @@ async function restore_backup(token, group_chat_id) {
   if (!data) return false;
   try {
     safe_extract_tar(data);
+    BACKUP_STATE.chat_id = target;
     BACKUP_STATE.last_message_id = parseInt(pinned.message_id || 0, 10);
+    log("restored backup from chat", String(target));
     return true;
   } catch (err) {
     log("restore failed", err.stack || err.message);
@@ -486,26 +495,36 @@ async function restore_backup(token, group_chat_id) {
 
 async function backup_once(env, force = false) {
   if (!BACKUP_ENABLED) return false;
-  if (!env.bot_token || env.bot_token.includes("PASTE_")) return false;
-  if (!env.group_chat_id) return false;
+  const token = String(env.notify_token || env.bot_token || "").trim();
+  if (!token || token.includes("PASTE_")) return false;
+  // গ্রুপ unreachable হলে অ্যাডমিন personal chat-এ ব্যাকআপ
+  const candidates = [BACKUP_STATE.chat_id, env.group_chat_id, env.admin_id].filter(Boolean);
   const dirty = total_dirty();
   if (!force && dirty === BACKUP_STATE.last_dirty) return false;
   if (!force && Date.now() - BACKUP_STATE.last_at < 30000) return false;
   try {
     const data = await make_backup_bytes();
     if (!data.length) return false;
-    const result = await send_document(env, env.group_chat_id, BACKUP_FILENAME, data, "FBTOOL database backup");
+    let result = null;
+    let usedChat = null;
+    for (const cid of candidates) {
+      try {
+        result = await send_document(env, cid, BACKUP_FILENAME, data, "FBTOOL database backup");
+        if (result) { usedChat = cid; break; }
+      } catch (e) { /* try next */ }
+    }
     if (!result) return false;
     const new_id = parseInt(result.message_id || 0, 10);
-    await pin_chat_message(env, env.group_chat_id, new_id);
+    try { await pin_chat_message(env, usedChat, new_id); } catch (e) { /* ignore */ }
     const old_id = BACKUP_STATE.last_message_id;
-    if (old_id && old_id !== new_id) {
-      try { await delete_message(env, env.group_chat_id, old_id); } catch (e) { /* ignore */ }
+    if (old_id && old_id !== new_id && BACKUP_STATE.chat_id && String(BACKUP_STATE.chat_id) === String(usedChat)) {
+      try { await delete_message(env, usedChat, old_id); } catch (e) { /* ignore */ }
     }
+    BACKUP_STATE.chat_id = usedChat;
     BACKUP_STATE.last_message_id = new_id;
     BACKUP_STATE.last_dirty = dirty;
     BACKUP_STATE.last_at = Date.now();
-    log("backup uploaded", data.length, "bytes");
+    log("backup uploaded", data.length, "bytes to", String(usedChat));
     return true;
   } catch (err) {
     log("backup failed", err.stack || err.message);
