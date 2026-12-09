@@ -526,8 +526,6 @@ async function backup_once(env, force = false) {
     }
     if (!result) return false;
     const new_id = parseInt(result.message_id || 0, 10);
-    // অ্যাডমিন personal chat-এ pin সাধারণত কাজ করে না — fail হলে ignore
-    try { await pin_chat_message(env, usedChat, new_id); } catch (e) { /* ignore */ }
     const old_id = BACKUP_STATE.last_message_id;
     if (old_id && old_id !== new_id && String(BACKUP_STATE.chat_id) === String(usedChat)) {
       try { await delete_message(env, usedChat, old_id); } catch (e) { /* ignore */ }
