@@ -30,7 +30,10 @@ const {
   pin_chat_message, delete_message,
 } = require("./tgapi");
 const {
-  list_active_partners, partner_env, get_partner,
+  list_active_partners, partner_env, get_partner, get_partner_by_owner,
+  request_partner, approve_partner, save_partner_bot, save_partner_admin,
+  activate_partner, pause_partner, resume_partner, delete_partner,
+  set_partner_webhook,
 } = require("./partners");
 const { notify_number, referral_link } = require("./botui");
 const { poll_once, handle_update, notify_admin_withdraw } = require("./handlers");
@@ -381,6 +384,83 @@ async function handle_http(env, method, pathName, query, headers, body) {
       return json_response({ ok: true, api_key: user.api_key, telegram_id: user.telegram_id, balance: parseFloat(user.balance || 0) });
     } catch (err) {
       return json_response({ ok: false, error: err.message || "register failed" }, 500);
+    }
+  }
+  if (pathName === "/internal/partner" && method === "POST") {
+    // TBC বট থেকে পার্টনার সাব-বট সেটআপ/কন্ট্রোল
+    if (!REGISTER_SECRET || headers["x-register-secret"] !== REGISTER_SECRET) return text_response("Forbidden", 403);
+    let payload = {};
+    try { payload = JSON.parse(body.toString("utf8") || "{}"); } catch (e) { return text_response("Bad request", 400); }
+    const owner_id = parseInt(payload.owner_id, 10);
+    if (!owner_id) return json_response({ ok: false, error: "owner_id required" }, 400);
+    ensure_schema(env);
+    const action = String(payload.action || "status");
+    try {
+      if (action === "setup") {
+        const token = String(payload.bot_token || "").trim();
+        const admin_id = parseInt(payload.admin_id, 10);
+        const group_chat_id = String(payload.group_chat_id || "").trim();
+        if (!/^\d{6,}:[A-Za-z0-9_-]{20,}$/.test(token)) return json_response({ ok: false, error: "Invalid bot token." }, 400);
+        if (!admin_id) return json_response({ ok: false, error: "Invalid admin ID." }, 400);
+        let me = null;
+        try {
+          const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: AbortSignal.timeout(20000) });
+          const data = await resp.json();
+          if (data.ok) me = data.result;
+        } catch (e) { me = null; }
+        if (!me) return json_response({ ok: false, error: "Telegram rejected this bot token." }, 400);
+        // এই টোকেন অন্য পার্টনার/মেইন বটে ব্যবহার হলে আটকাও
+        const taken = env.db.one("SELECT id,owner_id FROM partners WHERE bot_token=? AND owner_id<>?", [token, owner_id]);
+        if (taken) return json_response({ ok: false, error: "This bot token is already used by another partner." }, 400);
+        if (token === String(env.bot_token || "")) return json_response({ ok: false, error: "This is the main bot token." }, 400);
+        let partner = request_partner(env, owner_id, String(payload.username || ""), String(payload.first_name || ""));
+        approve_partner(env, owner_id);
+        partner = get_partner_by_owner(env, owner_id);
+        save_partner_bot(env, partner.id, token, me.username || "");
+        save_partner_admin(env, partner.id, admin_id);
+        const secret = require("crypto").randomBytes(16).toString("hex");
+        const base = String(env.public_url || PUBLIC_URL || "").replace(/\/+$/, "");
+        if (!base) return json_response({ ok: false, error: "Server public URL is not set." }, 500);
+        const webhook_url = `${base}/telegram/partner/${partner.id}/${secret}`;
+        activate_partner(env, partner.id, group_chat_id, secret);
+        const hooked = await set_partner_webhook(token, webhook_url, secret);
+        const fresh = get_partner(env, partner.id);
+        if (hooked) { try { await partner_env(env, fresh); } catch (e) { /* ignore */ } wakePoller(); }
+        return json_response({
+          ok: Boolean(hooked), hooked, partner_id: partner.id,
+          bot_username: me.username || "", status: fresh.status,
+          error: hooked ? null : "Webhook could not be set. Check the token.",
+        });
+      }
+      if (action === "off" || action === "on" || action === "delete") {
+        const partner = get_partner_by_owner(env, owner_id);
+        if (!partner) return json_response({ ok: false, error: "No partner found." }, 400);
+        if (action === "delete") {
+          try { await fetch(`https://api.telegram.org/bot${partner.bot_token}/deleteWebhook`, { signal: AbortSignal.timeout(15000) }); } catch (e) { /* ignore */ }
+          delete_partner(env, partner.id);
+        } else if (action === "off") {
+          pause_partner(env, partner.id);
+        } else {
+          const resumed = resume_partner(env, partner.id);
+          if (resumed && resumed.status === "active" && resumed.bot_token) {
+            const webhook_url = `${String(env.public_url || PUBLIC_URL).replace(/\/+$/, "")}/telegram/partner/${resumed.id}/${resumed.webhook_secret}`;
+            await set_partner_webhook(resumed.bot_token, webhook_url, resumed.webhook_secret);
+            try { await partner_env(env, resumed); } catch (e) { /* ignore */ }
+          }
+          wakePoller();
+        }
+        const after = get_partner(env, partner.id);
+        return json_response({ ok: true, status: after ? after.status : "deleted", bot_username: after ? after.bot_username : "" });
+      }
+      const partner = get_partner_by_owner(env, owner_id);
+      if (!partner) return json_response({ ok: true, exists: false });
+      return json_response({
+        ok: true, exists: true, status: partner.status,
+        bot_username: partner.bot_username || "", admin_id: partner.admin_id || 0,
+        group_chat_id: partner.group_chat_id || "", partner_id: partner.id,
+      });
+    } catch (err) {
+      return json_response({ ok: false, error: err.message || "partner operation failed" }, 500);
     }
   }
   if (pathName === "/internal/sync" && method === "POST") {
