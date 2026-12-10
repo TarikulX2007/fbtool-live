@@ -41,7 +41,6 @@ function admin_main_keyboard(env) {
     [rp("SECURITY & JOIN", "ban", "primary"), rp("NOTICE & B-CAST", "msg", "primary")],
   ];
   if (env.tenant !== "main") rows.push([rp("PANEL CONFIG", "setting", "primary")]);
-  else rows.push([rp("PARTNER MANAGER", "gift_box", "primary")]);
   rows.push([rp("BACK TO MAIN", "back", "danger")]);
   return rkb(rows);
 }
