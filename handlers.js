@@ -364,12 +364,13 @@ function admin_contact_url(env, uid) {
 }
 
 function send_partner_request_screen(env, chat_id, uid) {
-  const url = admin_contact_url(env, uid);
-  const text = `${em("gift_box")} <b>PARTNERSHIP ACCESS REQUIRED</b>\n`
+  // মেইন বটের হুবহু ক্লোন — পার্টনার নিজে অনুমতি ছাড়াই নিজের সাব-বট খুলতে পারবে
+  return send(env, chat_id,
+    `${em("gift_box")} <b>PARTNERSHIP ACCESS</b>\n`
     + "\u2501".repeat(20) + "\n"
-    + `${em("admin")} You do not have partnership access yet.\n\n`
-    + "Tap the <b>Admin</b> button below. A message with your Telegram ID will be pre-filled \u2014 just press Send.";
-  return send(env, chat_id, text, ikb([[lb("Admin", url, "admin", "success")]]));
+    + "এই বাটন থেকে আপনার নিজের বট চালু করতে পারবেন (মেইন বটের হুবহু ক্লোন)।\n\n"
+    + "Tap <b>PARTNERSHIP</b> again or press the button below to open setup.",
+    ikb([[ib("Open Setup", "partner_open", "gift_box", "success")]]));
 }
 
 function send_partner_control(env, chat_id, partner, message_id = 0) {
@@ -393,13 +394,20 @@ function send_partnership(env, chat_id, uid) {
   if (env.tenant !== "main") {
     return send(env, chat_id, `${em("cross")} Partnership is only available from the main bot.`, main_keyboard(env, uid));
   }
-  const partner = get_partner_by_owner(env, uid);
-  if (!partner) return send_partner_request_screen(env, chat_id, uid);
-  if (partner.status === "pending") {
-    return send(env, chat_id, `${em("waiting")} Your partnership request is waiting for admin approval.`, main_keyboard(env, uid));
+  let partner = get_partner_by_owner(env, uid);
+  if (!partner) {
+    // নতুন ইউজার: আগে request+approve, তারপর সরাসরি টোকেন ধাপে — অ্যাডমিনের অনুমতির অপেক্ষা নেই
+    request_partner(env, uid, "", "");
+    approve_partner(env, uid);
+    partner = get_partner_by_owner(env, uid);
   }
-  if (partner.status === "revoked") {
-    return send(env, chat_id, `${em("cross")} Your partnership access has been removed by the admin.`, main_keyboard(env, uid));
+  if (partner && partner.status === "pending") {
+    approve_partner(env, uid);
+    partner = get_partner_by_owner(env, uid);
+  }
+  if (partner && partner.status === "revoked" && !partner.bot_token) {
+    approve_partner(env, uid);
+    partner = get_partner_by_owner(env, uid);
   }
   if (partner.status === "approved" && !partner.bot_token) {
     set_state(env, uid, "partner_token");
@@ -964,6 +972,9 @@ async function handle_callback(env, query) {
       await edit(env, chat_id, message_id, `${em("cross")} Partner request <code>${target}</code> rejected.`);
     }
     return;
+  }
+  if (data === "partner_open") {
+    return send_partnership(env, chat_id, uid);
   }
   if (data === "partner_self_off" || data === "partner_self_on") {
     const partner = get_partner_by_owner(env, uid);

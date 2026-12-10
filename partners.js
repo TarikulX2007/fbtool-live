@@ -9,6 +9,7 @@ const {
 } = require("./db");
 const { load_panels } = require("./panels");
 const { set_partner_webhook } = require("./tgapi");
+const { seed_partner_settings } = require("./partnerseed");
 
 function safe_tenant(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -110,6 +111,8 @@ function partner_env(env, partner) {
   // সাব-বটের সব মেসেজ অবশ্যই নিজের টোকেনে যাবে (notify_token = মেইন বট)
   penv.notify_token = String(partner.bot_token || "");
   ensure_schema(penv);
+  // মেইন বটের হুবহু ক্লোন: একবার API/Panel সেটিংস কপি (পরে পার্টনার নিজেরটা বদলাতে পারে)
+  try { seed_partner_settings(env, penv); } catch (e) { /* ignore */ }
   penv.panels = load_panels(penv);
   return penv;
 }
