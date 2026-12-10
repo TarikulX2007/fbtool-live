@@ -31,7 +31,7 @@ function main_keyboard(env, user_id) {
     [rp("PROFILE", "profile", "primary"), rp("LEADERBOARD", "leader_board", "primary")],
     [rp("API", "key", "primary"), rp("SUPPORT", "msg", "success")],
   ];
-  rows.push([rp("PARTNERSHIP", "gift_box", "primary")]);
+  if (env.tenant === "main") rows.push([rp("PARTNERSHIP", "gift_box", "primary")]);
   if (is_admin(env, user_id)) rows.push([rp("ADMIN PANEL", "admin", "danger")]);
   return rkb(rows);
 }
