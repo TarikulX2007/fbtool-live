@@ -28,12 +28,6 @@ const {
   send_admin_home, send_force_join_manager, send_links_texts, send_banned_list,
   send_status_check, notify_otp, notify_referral_bonus, notify_admin_withdraw,
 } = require("./botui");
-const {
-  get_partner, get_partner_by_owner, list_partners, request_partner,
-  approve_partner, revoke_partner, save_partner_bot, save_partner_admin,
-  activate_partner, pause_partner, resume_partner, delete_partner,
-  set_partner_webhook,
-} = require("./partners");
 const { fetch_otps, panel_name, get_panel } = require("./panels");
 const { PUBLIC_URL, PANEL_ORDER } = require("./config");
 
@@ -353,97 +347,6 @@ async function handle_edit_mode(env, message, state) {
 // --------------------------------------------------------------------------
 // 12.5 পার্টনারশিপ ফ্লো
 // --------------------------------------------------------------------------
-function admin_contact_url(env, uid) {
-  const settings = get_settings(env);
-  let key = String(settings.support_username || "").trim();
-  key = key.replace(/^https?:\/\/(?:t\.me|telegram\.me)\//i, "").replace("@", "", 1);
-  key = key.split(/[/?]/)[0].trim();
-  const text = encodeURIComponent(`Hello! I want to work in bot partnership.\nMy Telegram ID: ${uid}`);
-  if (key) return `https://t.me/${key}?text=${text}`;
-  return env.admin_id ? `tg://user?id=${env.admin_id}` : "https://t.me/";
-}
-
-function send_partner_request_screen(env, chat_id, uid) {
-  // মেইন বটের হুবহু ক্লোন — পার্টনার নিজে অনুমতি ছাড়াই নিজের সাব-বট খুলতে পারবে
-  return send(env, chat_id,
-    `${em("gift_box")} <b>PARTNERSHIP ACCESS</b>\n`
-    + "\u2501".repeat(20) + "\n"
-    + "এই বাটন থেকে আপনার নিজের বট চালু করতে পারবেন (মেইন বটের হুবহু ক্লোন)।\n\n"
-    + "Tap <b>PARTNERSHIP</b> again or press the button below to open setup.",
-    ikb([[ib("Open Setup", "partner_open", "gift_box", "success")]]));
-}
-
-function send_partner_control(env, chat_id, partner, message_id = 0) {
-  const active = partner.status === "active";
-  const text = `${em("gift_box")} <b>MY PARTNER BOT</b>\n`
-    + "\u2501".repeat(20) + "\n"
-    + `${active ? em("live") : em("off")} Status: <b>${active ? "ON" : "OFF"}</b>\n`
-    + `${em("admin")} Bot: @${esc(partner.bot_username || "unknown")}\n`
-    + `${em("profile")} Admin ID: <code>${partner.admin_id || "\u2014"}</code>\n`
-    + `${em("link")} Group: <code>${esc(partner.group_chat_id || "\u2014")}</code>\n\n`
-    + "Use the buttons below to turn your bot ON/OFF or delete it.";
-  const markup = ikb([
-    [ib(active ? "Turn OFF" : "Turn ON", active ? "partner_self_off" : "partner_self_on",
-      active ? "stop" : "done", active ? "danger" : "success")],
-    [ib("Delete Bot", "partner_self_delete", "delete", "danger")],
-  ]);
-  return edit(env, chat_id, message_id, text, markup);
-}
-
-function send_partnership(env, chat_id, uid) {
-  if (env.tenant !== "main") {
-    return send(env, chat_id, `${em("cross")} Partnership is only available from the main bot.`, main_keyboard(env, uid));
-  }
-  let partner = get_partner_by_owner(env, uid);
-  if (!partner) {
-    // নতুন ইউজার: আগে request+approve, তারপর সরাসরি টোকেন ধাপে — অ্যাডমিনের অনুমতির অপেক্ষা নেই
-    request_partner(env, uid, "", "");
-    approve_partner(env, uid);
-    partner = get_partner_by_owner(env, uid);
-  }
-  if (partner && partner.status === "pending") {
-    approve_partner(env, uid);
-    partner = get_partner_by_owner(env, uid);
-  }
-  if (partner && partner.status === "revoked" && !partner.bot_token) {
-    approve_partner(env, uid);
-    partner = get_partner_by_owner(env, uid);
-  }
-  if (partner.status === "approved" && !partner.bot_token) {
-    set_state(env, uid, "partner_token");
-    return send(env, chat_id,
-      `${em("gift_box")} <b>PARTNERSHIP SETUP</b>\n`
-      + "\u2501".repeat(20) + "\n"
-      + "Step 1/3 \u2014 send your <b>Bot Token</b> from @BotFather.\n\n"
-      + "Example: <code>123456789:AA...</code>", cancel_keyboard());
-  }
-  return send_partner_control(env, chat_id, partner);
-}
-
-function send_partner_manager(env, chat_id, message_id = 0) {
-  const partners = list_partners(env);
-  const counts = { pending: 0, approved: 0, active: 0, revoked: 0 };
-  for (const p of partners) counts[p.status] = (counts[p.status] || 0) + 1;
-  const lines = [];
-  for (const p of partners.slice(0, 25)) {
-    const state = p.status === "active" ? em("live")
-      : (p.status === "paused" || p.status === "revoked") ? em("off")
-        : p.status === "pending" ? em("waiting") : em("status");
-    const extra = p.bot_username ? ` (@${esc(p.bot_username)})` : "";
-    lines.push(`${state} <code>${p.owner_id}</code> \u2014 <b>${esc(String(p.status || "").toUpperCase())}</b>${extra}`);
-  }
-  const text = `${em("gift_box")} <b>PARTNER MANAGER</b>\n`
-    + "\u2501".repeat(20) + "\n"
-    + `${em("waiting")} Pending: <b>${counts.pending || 0}</b> | ${em("live")} Active: <b>${counts.active || 0}</b>\n`
-    + `${em("done")} Approved: <b>${counts.approved || 0}</b> | ${em("off")} Revoked: <b>${counts.revoked || 0}</b>\n\n`
-    + (lines.length ? lines.join("\n") : "<i>No partner requests yet.</i>");
-  const markup = ikb([
-    [ib("Add Partner", "partner_add", "add", "success"), ib("Remove Partner", "partner_remove", "delete", "danger")],
-    [ib("Refresh", "partner_refresh", "refresh", "primary"), ib("Back", "partner_back", "back", "danger")],
-  ]);
-  return edit(env, chat_id, message_id, text, markup);
-}
-
 function send_panel_config(env, chat_id, message_id = 0) {
   if (env.tenant === "main") {
     return edit(env, chat_id, message_id, `${em("cross")} Panel APIs of the main bot are fixed.`, admin_main_keyboard(env));
@@ -485,28 +388,6 @@ function send_panel_detail(env, chat_id, panel_id, message_id = 0) {
     [ib("Back", "panel_cfg_back", "back", "danger")],
   ]);
   return edit(env, chat_id, message_id, text, markup);
-}
-
-async function complete_partner_setup(env, uid, chat_id, group_chat_id) {
-  const partner = get_partner_by_owner(env, uid);
-  if (!partner || partner.status !== "approved" || !partner.bot_token) {
-    clear_state(env, uid);
-    return send(env, chat_id, `${em("cross")} Partner setup expired. Please open Partnership again.`, main_keyboard(env, uid));
-  }
-  const secret = crypto.randomBytes(16).toString("hex");
-  const base = (env.public_url || PUBLIC_URL).replace(/\/+$/, "");
-  const webhook_url = `${base}/telegram/partner/${partner.id}/${secret}`;
-  activate_partner(env, partner.id, group_chat_id, secret);
-  const hooked = await set_partner_webhook(partner.bot_token, webhook_url, secret);
-  clear_state(env, uid);
-  await send(env, chat_id,
-    `${em("done")} <b>PARTNER BOT ACTIVATED</b>\n`
-    + "\u2501".repeat(20) + "\n"
-    + `Webhook: ${hooked ? "connected \u2705" : "could not connect \u274C"}\n`
-    + `Bot: @${esc(partner.bot_username || "unknown")}\n\n`
-    + "Your bot is now running with its own users, balances, numbers, OTPs and admin panel.\n"
-    + "Use <b>ADMIN PANEL \u2192 PANEL CONFIG</b> inside your bot to change panel APIs and ON/OFF.\n"
-    + "API keys from your bot work in the FB TOOL app.", main_keyboard(env, uid));
 }
 
 // --------------------------------------------------------------------------
@@ -576,82 +457,6 @@ async function handle_message(env, message) {
   }
   if (state && state.action === "withdraw_amount") return process_withdraw_amount(env, message, state);
   if (state && state.action === "withdraw_number") return process_withdraw_number(env, message, state);
-  if (state && state.action === "partner_token") {
-    if (text.toUpperCase() === "CANCEL") {
-      clear_state(env, uid);
-      return send(env, chat_id, `${em("cross")} CANCELLED`, main_keyboard(env, uid));
-    }
-    if (!/^\d{6,}:[A-Za-z0-9_-]{20,}$/.test(text)) {
-      return send(env, chat_id, `${em("cross")} Invalid bot token. Send the full token from @BotFather.`, cancel_keyboard());
-    }
-    let bot = null;
-    try {
-      const resp = await fetch(`https://api.telegram.org/bot${text}/getMe`);
-      const data = await resp.json();
-      if (data.ok) bot = data.result;
-    } catch (e) { bot = null; }
-    if (!bot) return send(env, chat_id, `${em("cross")} Telegram rejected this bot token. Check it and send again.`, cancel_keyboard());
-    const partner = get_partner_by_owner(env, uid);
-    if (!partner || partner.status !== "approved") {
-      clear_state(env, uid);
-      return send(env, chat_id, `${em("cross")} Partnership access is not active.`, main_keyboard(env, uid));
-    }
-    save_partner_bot(env, partner.id, text, bot.username || "");
-    set_state(env, uid, "partner_admin");
-    return send(env, chat_id,
-      `${em("done")} Bot token saved: @${esc(bot.username || "unknown")}\n\n`
-      + "Step 2/3 \u2014 send your <b>Admin Telegram ID</b> (the ID that will control this bot).", cancel_keyboard());
-  }
-  if (state && state.action === "partner_admin") {
-    if (text.toUpperCase() === "CANCEL") {
-      clear_state(env, uid);
-      return send(env, chat_id, `${em("cross")} CANCELLED`, main_keyboard(env, uid));
-    }
-    if (!/^\d{5,}$/.test(text)) return send(env, chat_id, `${em("cross")} Invalid Telegram ID. Send numbers only.`, cancel_keyboard());
-    const partner = get_partner_by_owner(env, uid);
-    if (!partner) {
-      clear_state(env, uid);
-      return send(env, chat_id, `${em("cross")} Partnership access is not active.`, main_keyboard(env, uid));
-    }
-    save_partner_admin(env, partner.id, parseInt(text, 10));
-    set_state(env, uid, "partner_group");
-    return send(env, chat_id,
-      `${em("done")} Admin ID saved.\n\n`
-      + "Step 3/3 \u2014 send your <b>Group ID</b> for OTP forwarding.\n"
-      + "Example: <code>-1001234567890</code>", cancel_keyboard());
-  }
-  if (state && state.action === "partner_group") {
-    if (text.toUpperCase() === "CANCEL") {
-      clear_state(env, uid);
-      return send(env, chat_id, `${em("cross")} CANCELLED`, main_keyboard(env, uid));
-    }
-    if (!/^-?\d{5,}$/.test(text) && !/^@[A-Za-z0-9_]{4,}$/.test(text)) {
-      return send(env, chat_id, `${em("cross")} Invalid group ID. Send like <code>-1001234567890</code>.`, cancel_keyboard());
-    }
-    return complete_partner_setup(env, uid, chat_id, text);
-  }
-  if (state && state.action === "partner_add" && admin_user && env.tenant === "main") {
-    clear_state(env, uid);
-    if (!/^\d+$/.test(text)) return send(env, chat_id, "Invalid Telegram ID.", admin_main_keyboard(env));
-    const target = parseInt(text, 10);
-    ensure_user(env, target);
-    request_partner(env, target, "", "");
-    approve_partner(env, target);
-    try {
-      await send(env, target, `${em("done")} <b>PARTNERSHIP ACCESS GRANTED</b>\n\nOpen the main bot and tap <b>PARTNERSHIP</b> to set up your bot.`);
-    } catch (e) { /* ignore */ }
-    return send_partner_manager(env, chat_id);
-  }
-  if (state && state.action === "partner_remove" && admin_user && env.tenant === "main") {
-    clear_state(env, uid);
-    if (!/^\d+$/.test(text)) return send(env, chat_id, "Invalid Telegram ID.", admin_main_keyboard(env));
-    const target = parseInt(text, 10);
-    revoke_partner(env, target);
-    try {
-      await send(env, target, `${em("cross")} Your partnership access has been removed by the admin.`);
-    } catch (e) { /* ignore */ }
-    return send_partner_manager(env, chat_id);
-  }
   if (state && String(state.action).startsWith("panel_base:") && admin_user && env.tenant !== "main") {
     const panel_id = state.action.slice("panel_base:".length);
     clear_state(env, uid);
@@ -867,7 +672,7 @@ async function handle_callback(env, query) {
     return;
   }
   const settings = get_settings(env);
-  if (settings.maintenance_mode && !admin_user && !data.startsWith("partner_self_")) {
+  if (settings.maintenance_mode && !admin_user) {
     await send(env, chat_id, `${em("stop")} <b>SYSTEM UNDER MAINTENANCE</b>`);
     return;
   }
@@ -954,79 +759,7 @@ async function handle_callback(env, query) {
     }
     return;
   }
-  if (!admin_user && !data.startsWith("partner_self_")) return;
-  if (data.startsWith("partner_approve_") || data.startsWith("partner_reject_")) {
-    if (env.tenant !== "main") return;
-    const approve = data.startsWith("partner_approve_");
-    const target = parseInt(data.replace(/^partner_(approve|reject)_/, ""), 10);
-    if (approve) {
-      approve_partner(env, target);
-      try {
-        await send(env, target, `${em("done")} <b>PARTNERSHIP ACCESS GRANTED</b>\n\nOpen the main bot and tap <b>PARTNERSHIP</b> to set up your bot.`);
-      } catch (e) { /* ignore */ }
-      await edit(env, chat_id, message_id, `${em("done")} Partner request <code>${target}</code> approved.`);
-    } else {
-      revoke_partner(env, target);
-      await edit(env, chat_id, message_id, `${em("cross")} Partner request <code>${target}</code> rejected.`);
-    }
-    return;
-  }
-  if (data === "partner_self_off" || data === "partner_self_on") {
-    const partner = get_partner_by_owner(env, uid);
-    if (!partner) return edit(env, chat_id, message_id, `${em("cross")} Partner bot not found.`);
-    if (data === "partner_self_off") {
-      pause_partner(env, partner.id);
-    } else {
-      const resumed = resume_partner(env, partner.id);
-      if (resumed && resumed.status === "active" && resumed.webhook_secret) {
-        const base = (env.public_url || PUBLIC_URL).replace(/\/+$/, "");
-        set_partner_webhook(resumed.bot_token,
-          `${base}/telegram/partner/${resumed.id}/${resumed.webhook_secret}`,
-          resumed.webhook_secret);
-      }
-    }
-    const fresh = get_partner_by_owner(env, uid);
-    return send_partner_control(env, chat_id, fresh, message_id);
-  }
-  if (data === "partner_self_delete") {
-    const partner = get_partner_by_owner(env, uid);
-    if (!partner) return edit(env, chat_id, message_id, `${em("cross")} Partner bot not found.`);
-    return edit(env, chat_id, message_id,
-      `${em("delete")} <b>DELETE PARTNER BOT?</b>\n`
-      + "\u2501".repeat(20) + "\n"
-      + "This will delete your bot configuration and all of its users, balances, numbers and OTP data. This cannot be undone.",
-      ikb([[ib("Yes, Delete", "partner_self_delete_yes", "delete", "danger")],
-        [ib("Cancel", "partner_self_delete_no", "back", "primary")]]));
-  }
-  if (data === "partner_self_delete_no") {
-    const partner = get_partner_by_owner(env, uid);
-    if (!partner) return edit(env, chat_id, message_id, `${em("cross")} Partner bot not found.`);
-    return send_partner_control(env, chat_id, partner, message_id);
-  }
-  if (data === "partner_self_delete_yes") {
-    const partner = get_partner_by_owner(env, uid);
-    if (!partner) return edit(env, chat_id, message_id, `${em("cross")} Partner bot not found.`);
-    delete_partner(env, partner.id);
-    try { await delete_message(env, chat_id, message_id); } catch (e) { /* ignore */ }
-    return send(env, chat_id,
-      `${em("done")} <b>PARTNER BOT DELETED</b>\n\nYou can create a new bot again from the <b>PARTNERSHIP</b> button.`,
-      main_keyboard(env, uid));
-  }
-  if (data === "partner_add" && env.tenant === "main") {
-    try { await delete_message(env, chat_id, message_id); } catch (e) { /* ignore */ }
-    set_state(env, uid, "partner_add");
-    return send(env, chat_id, `${em("add")} Send the Telegram ID of the user to add as a partner:`, cancel_keyboard());
-  }
-  if (data === "partner_remove" && env.tenant === "main") {
-    try { await delete_message(env, chat_id, message_id); } catch (e) { /* ignore */ }
-    set_state(env, uid, "partner_remove");
-    return send(env, chat_id, `${em("delete")} Send the Telegram ID of the partner to remove:`, cancel_keyboard());
-  }
-  if (data === "partner_refresh" && env.tenant === "main") return send_partner_manager(env, chat_id, message_id);
-  if (data === "partner_back" && env.tenant === "main") {
-    try { await delete_message(env, chat_id, message_id); } catch (e) { /* ignore */ }
-    return send(env, chat_id, `${em("home")} <b>ADVANCED ADMIN PANEL</b>`, admin_main_keyboard(env));
-  }
+  if (!admin_user) return;
   if (data === "panel_cfg_back" && env.tenant !== "main") return send_panel_config(env, chat_id, message_id);
   if (data.startsWith("panel_cfg_") && env.tenant !== "main") {
     return send_panel_detail(env, chat_id, data.slice("panel_cfg_".length), message_id);
@@ -1197,8 +930,8 @@ async function handle_update(env, update) {
 
 module.exports = {
   broadcast, run_broadcast, handle_start, handle_message, handle_callback,
-  handle_edit_mode, complete_partner_setup, send_partnership, send_partner_manager,
+  handle_edit_mode,
   send_panel_config, send_panel_detail, withdraw_methods,
   poll_panel, do_poll, poll_once, kick_poller, ensure_commands, handle_update,
-  active_count, admin_contact_url,
+  active_count,
 };

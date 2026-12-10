@@ -71,23 +71,6 @@ function main_db() {
   return open_db(DB_PATH);
 }
 
-function partner_db(partner_id) {
-  const safe = String(partner_id || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  return open_db(path.join(DATA_DIR, `partner_${safe}.sqlite`));
-}
-
-function close_partner_db(partner_id) {
-  const safe = String(partner_id || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const p = path.join(DATA_DIR, `partner_${safe}.sqlite`);
-  const db = _dbs.get(p);
-  if (db) {
-    _dbs.delete(p);
-    db.close();
-  }
-  for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-    try { fs.unlinkSync(p + suffix); } catch (e) { /* ignore */ }
-  }
-}
 
 function total_dirty() {
   let s = 0;
@@ -716,7 +699,7 @@ function ensure_schema(env) {
 }
 
 module.exports = {
-  DB, open_db, main_db, partner_db, close_partner_db, total_dirty, get_db,
+  DB, open_db, main_db, total_dirty, get_db,
   DEFAULT_SETTINGS, clear_setting_cache, get_setting, get_settings_map,
   get_settings, save_settings, edit_setting, set_setting, get_float_setting,
   min_withdraw, withdraw_enabled, reward_per_otp, referral_bonus,

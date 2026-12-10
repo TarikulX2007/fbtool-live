@@ -95,9 +95,7 @@ function normalize_button_text(text) {
 }
 
 function referral_link(env, user_id) {
-  let username;
-  if (env.partner && env.partner.bot_username) username = env.partner.bot_username;
-  else username = env.username || BOT_USERNAME;
+  let username = (env && env.username) || BOT_USERNAME;
   username = String(username).replace(/@/g, "");
   if (!username) username = BOT_USERNAME;
   return `https://t.me/${username}?start=ref_${parseInt(user_id, 10)}`;

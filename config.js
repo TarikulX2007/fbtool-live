@@ -164,25 +164,10 @@ CREATE TABLE IF NOT EXISTS activity_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_activity_logs_user ON activity_logs(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_activity_logs_created ON activity_logs(created_at DESC);
-CREATE TABLE IF NOT EXISTS partners (
-  id TEXT PRIMARY KEY,
-  owner_id INTEGER NOT NULL UNIQUE,
-  username TEXT NOT NULL DEFAULT '',
-  first_name TEXT NOT NULL DEFAULT '',
-  bot_token TEXT NOT NULL DEFAULT '',
-  bot_username TEXT NOT NULL DEFAULT '',
-  admin_id INTEGER NOT NULL DEFAULT 0,
-  group_chat_id TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'pending',
-  webhook_secret TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_partners_status ON partners(status);
 `;
 
 // ==========================================================================
-// Env — প্রতিটি বট (main / partner) এর রানটাইম কনটেক্সট
+// Env — বটের রানটাইম কনটেক্সট
 // ==========================================================================
 function makeEnv(overrides = {}) {
   return Object.assign({
@@ -192,7 +177,6 @@ function makeEnv(overrides = {}) {
     admin_id: ADMIN_ID,
     group_chat_id: GROUP_CHAT_ID,
     tenant: "main",
-    partner: null,
     public_url: PUBLIC_URL.replace(/\/+$/, ""),
     min_withdraw_default: 100,
     referral_bonus: REFERRAL_BONUS,

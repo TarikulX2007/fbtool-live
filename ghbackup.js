@@ -1,7 +1,7 @@
 "use strict";
 // ==========================================================================
 // GitHub-backed persistence — Render free-এর ephemeral disk থেকে ডেটা বাঁচাতে
-// পুরো SQLite DB (main + partner DBs) gzip করে GitHub-এর আলাদা branch-এ
+// পুরো SQLite DB gzip করে GitHub-এর আলাদা branch-এ
 // snapshot রাখে। পুরোনো বটের backup branch/path অক্ষত থাকে।
 // ==========================================================================
 const fs = require("fs");
@@ -59,12 +59,12 @@ async function ghApi(method, suffix, body) {
   return text ? JSON.parse(text) : null;
 }
 
-// DATA_DIR-এর সব sqlite snapshot ফাইল — main DB + partner DBs
+// DATA_DIR-এর sqlite snapshot ফাইল
 function listDbFiles() {
   const out = [];
   try {
     for (const name of fs.readdirSync(DATA_DIR)) {
-      if (name === "fbtool.sqlite" || /^partner_.*\.sqlite$/.test(name)) {
+      if (name === "fbtool.sqlite") {
         out.push(name);
       }
     }
@@ -93,7 +93,7 @@ async function restoreGithubDb() {
   }
   try {
     const entries = await loadTreeEntries();
-    const dbEntries = entries.filter((e) => e.path === GH.filePath || /partner_.*\.sqlite\.gz$/.test(e.path));
+    const dbEntries = entries.filter((e) => e.path === GH.filePath);
     if (!dbEntries.length) {
       log("[gh] no snapshot yet");
       return false;

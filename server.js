@@ -16,7 +16,7 @@ const {
   normalize_range,
 } = require("./util");
 const {
-  main_db, partner_db, ensure_schema, get_user_by_key, get_user,
+  main_db, ensure_schema, get_user_by_key, get_user,
   touch_user, reset_daily, me_data, recent_otps_for_numbers,
   recent_otp_for_number, user_numbers, user_withdrawals, enabled_methods,
   withdraw_enabled, min_withdraw, create_withdrawal, get_float_setting,
@@ -29,12 +29,6 @@ const {
   get_file, send_document, get_chat, download_telegram_file,
   pin_chat_message, delete_message,
 } = require("./tgapi");
-const {
-  list_active_partners, partner_env, get_partner, get_partner_by_owner,
-  request_partner, approve_partner, save_partner_bot, save_partner_admin,
-  activate_partner, pause_partner, resume_partner, delete_partner,
-  set_partner_webhook,
-} = require("./partners");
 const { notify_number, referral_link } = require("./botui");
 const { poll_once, handle_update, notify_admin_withdraw } = require("./handlers");
 const ghbackup = require("./ghbackup");
@@ -95,29 +89,10 @@ function extract_key(headers, query) {
 function current_user(env, headers, query) {
   const key = extract_key(headers, query);
   if (!key) throw new ApiError(401, "Missing API key. Open the bot, tap API and copy your key.");
-  let user = get_user_by_key(env, key);
-  let partner = null;
-  if (!user) {
-    for (const candidate of list_active_partners(env)) {
-      try {
-        const pdb = partner_db(candidate.id);
-        const row = pdb.one("SELECT * FROM users WHERE api_key=?", [key]);
-        if (row) {
-          user = row;
-          partner = candidate;
-          break;
-        }
-      } catch (e) { /* continue */ }
-    }
-  }
+  const user = get_user_by_key(env, key);
   if (!user) throw new ApiError(401, "Invalid API key. Copy the key from the bot's API button.");
   if (parseInt(user.banned || 0, 10)) throw new ApiError(403, "This account is banned.");
-  const touch_env = partner ? partner_env(env, partner) : env;
-  touch_user(touch_env, user.telegram_id);
-  if (partner) {
-    user = Object.assign({}, user);
-    user.__partner = partner;
-  }
+  touch_user(env, user.telegram_id);
   return user;
 }
 
@@ -145,7 +120,6 @@ async function handle_api(env, method, pathName, query, headers, body) {
       });
     }
     let user = current_user(env, headers, query);
-    if (user.__partner) env = partner_env(env, user.__partner);
     if (pathName === "/api/me" && method === "GET") {
       let fresh = user;
       if (String(user.stats_date || "") !== today_local()) {
@@ -323,22 +297,6 @@ async function handle_http(env, method, pathName, query, headers, body) {
       ok: true, service: "fb-tool-worker", project: "FBTOOL",
       time: Math.floor(Date.now() / 1000), users, gh: ghbackup.status(),
     });
-  }
-  const m = /^\/telegram\/partner\/([a-zA-Z0-9]+)\/([A-Za-z0-9_-]+)$/.exec(pathName);
-  if (m && method === "POST") {
-    ensure_schema(env);
-    const partner = get_partner(env, m[1]);
-    if (!partner) return text_response("Forbidden", 403);
-    if (String(partner.webhook_secret || "") !== m[2]) return text_response("Forbidden", 403);
-    if (partner.webhook_secret && headers["x-telegram-bot-api-secret-token"] !== partner.webhook_secret) {
-      return text_response("Forbidden", 403);
-    }
-    if (partner.status !== "active") return text_response("ok");
-    let update;
-    try { update = JSON.parse(body.toString("utf8") || "{}"); } catch (e) { return text_response("Bad request", 400); }
-    const penv = partner_env(env, partner);
-    handle_update(penv, update);
-    return text_response("ok");
   }
   if (pathName === "/telegram/webhook" && method === "POST") {
     if (WEBHOOK_SECRET && headers["x-telegram-bot-api-secret-token"] !== WEBHOOK_SECRET) {
@@ -589,11 +547,6 @@ async function poll_loop() {
     try {
       const envs = [];
       if (MAIN_ENV) envs.push(MAIN_ENV);
-      try {
-        for (const partner of list_active_partners(MAIN_ENV)) {
-          try { envs.push(partner_env(MAIN_ENV, partner)); } catch (e) { /* ignore */ }
-        }
-      } catch (e) { /* ignore */ }
       let any_active = false;
       for (const env of envs) {
         try {

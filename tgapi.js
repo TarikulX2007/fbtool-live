@@ -9,8 +9,7 @@ const { set_state } = require("./db");
 
 async function tgCall(env, method, payload = {}, attempt = 0) {
   // পার্টনার (সাব-বট) হলে অবশ্যই নিজের bot_token দিয়ে reply — notify_token মেইন বটের, ওটা ব্যবহার করা যাবে না।
-  const isPartner = env && (env.tenant !== "main" || env.partner);
-  const token = String((isPartner ? env.bot_token : (env.notify_token || env.bot_token)) || "").trim();
+  const token = String((env.notify_token || env.bot_token) || "").trim();
   if (!token || token.includes("PASTE_")) return null;
   const url = `${TG_API}/bot${token}/${method}`;
   let status = 0, body = "";
@@ -84,8 +83,7 @@ async function send_message(env, chat_id, text, reply_markup = null, extra = nul
 }
 
 async function send_document(env, chat_id, filename, content, caption = "", reply_markup = null) {
-  const ppartner = env && (env.tenant !== "main" || env.partner);
-  const token = String((ppartner ? env.bot_token : (env.notify_token || env.bot_token)) || "").trim();
+  const token = String((env.notify_token || env.bot_token) || "").trim();
   if (!token || token.includes("PASTE_")) return null;
   const [raw, html] = html_payload(caption);
   if (typeof content === "string") content = Buffer.from(content, "utf8");
@@ -197,22 +195,6 @@ async function download_telegram_file(env, file_id) {
   }
 }
 
-async function set_partner_webhook(token, url, secret) {
-  try {
-    const resp = await fetch(`${TG_API}/bot${token}/setWebhook`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url, secret_token: secret, allowed_updates: ["message", "callback_query"],
-      }),
-    });
-    const data = await resp.json();
-    return Boolean(data.ok);
-  } catch (e) {
-    return false;
-  }
-}
-
 async function get_me(env) {
   const result = await tgCall(env, "getMe", {});
   if (result) env.username = String(result.username || "");
@@ -312,6 +294,6 @@ module.exports = {
   tgCall, strip_markup_extras, send_message, send_document, get_chat_member,
   copy_message, edit_message_text, answer_callback, delete_message,
   set_my_commands, get_file, get_chat, pin_chat_message, unpin_chat_message,
-  download_telegram_file, set_partner_webhook, get_me, set_main_webhook,
+  download_telegram_file, get_me, set_main_webhook,
   rp, rkb, ib, lb, ikb, icon_for, card_btn, copy_btn, send, edit, ask, cancel_keyboard,
 };
