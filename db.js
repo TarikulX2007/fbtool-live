@@ -484,8 +484,11 @@ function set_number_otp_and_reward(env, number_id, code, message, otp_key = "", 
   env.db.execute(
     "UPDATE users SET today_otp=CASE WHEN stats_date<>? THEN 1 ELSE today_otp+1 END, "
     + "today_numbers=CASE WHEN stats_date<>? THEN 0 ELSE today_numbers END, stats_date=?, "
-    + "total_otp=total_otp+1, balance=balance+?, total_earned=total_earned+? WHERE telegram_id=?",
-    [today, today, today, credit, credit, parseInt(user_id, 10)]);
+    + "total_otp=total_otp+1, balance=balance+?, total_earned=total_earned+?, "
+    + "sync_bal=sync_bal+?, sync_otp=sync_otp+1, "
+    + "sync_today=CASE WHEN sync_date<>? THEN 1 ELSE sync_today+1 END, sync_date=? "
+    + "WHERE telegram_id=?",
+    [today, today, today, credit, credit, credit, today, today, parseInt(user_id, 10)]);
   log_activity(env, user_id, "OTP_RECEIVED", `number #${number_id}`);
   return true;
 }
@@ -659,6 +662,23 @@ function ensure_schema(env) {
     }
   } catch (e) { /* fall through */ }
   db.executescript(SCHEMA);
+  // মাইগ্রেশন: OTP-friendly কলাম (sync_bal = OTP আর্নিং, রেফারেল বাদে)
+  for (const col of [
+    "sync_bal REAL NOT NULL DEFAULT 0",
+    "sync_otp INTEGER NOT NULL DEFAULT 0",
+    "sync_date TEXT NOT NULL DEFAULT ''",
+    "sync_today INTEGER NOT NULL DEFAULT 0",
+  ]) {
+    try { db.execute("ALTER TABLE users ADD COLUMN " + col); } catch (e) { /* already exists */ }
+  }
+  // পুরোনো ইউজারদের sync_bal ব্যাকফিল (একবার)
+  try {
+    const row = db.one("SELECT value FROM settings WHERE key='sync_bal_backfilled'");
+    if (!row) {
+      db.execute("UPDATE users SET sync_bal=balance, sync_otp=total_otp, sync_today=today_otp, sync_date=stats_date WHERE sync_otp=0");
+      db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('sync_bal_backfilled','1')");
+    }
+  } catch (e) { /* ignore */ }
   const defaults = [
     ["min_withdraw", String(env.min_withdraw_default)],
     ["withdraw_enabled", "1"],

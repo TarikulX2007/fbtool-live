@@ -162,6 +162,8 @@ async function handle_api(env, method, pathName, query, headers, body) {
           balance: parseFloat(fresh.balance || 0), today_numbers: parseInt(fresh.today_numbers || 0, 10),
           today_otp: parseInt(fresh.today_otp || 0, 10), total_numbers: parseInt(fresh.total_numbers || 0, 10),
           total_otp: parseInt(fresh.total_otp || 0, 10), total_earned: parseFloat(fresh.total_earned || 0),
+          sync_bal: parseFloat(fresh.sync_bal || 0), sync_otp: parseInt(fresh.sync_otp || 0, 10),
+          sync_today: parseInt(fresh.sync_today || 0, 10),
         },
         withdraw: { enabled: withdraw_on, min: minimum, methods: data.methods.map((m) => ({ id: m.id, name: m.name })) },
         referral: { link: referral_link(env, fresh.telegram_id), count: data.referral.count, earned: data.referral.earned, per_otp },
@@ -379,6 +381,34 @@ async function handle_http(env, method, pathName, query, headers, body) {
       return json_response({ ok: true, api_key: user.api_key, telegram_id: user.telegram_id, balance: parseFloat(user.balance || 0) });
     } catch (err) {
       return json_response({ ok: false, error: err.message || "register failed" }, 500);
+    }
+  }
+  if (pathName === "/internal/sync" && method === "POST") {
+    if (!REGISTER_SECRET || headers["x-register-secret"] !== REGISTER_SECRET) return text_response("Forbidden", 403);
+    try {
+      ensure_schema(env);
+      const today = today_local();
+      env.db.execute(
+        "UPDATE users SET sync_today=CASE WHEN sync_date<>? THEN 0 ELSE sync_today END, sync_date=? WHERE sync_date<>?",
+        [today, today, today]);
+      const rows = env.db.query(
+        "SELECT telegram_id, balance, sync_bal, sync_otp, sync_today, total_otp, today_otp, total_numbers FROM users ORDER BY sync_otp DESC LIMIT ?",
+        [parseInt(query.limit || 500, 10)]);
+      return json_response({
+        ok: true, today,
+        users: rows.map((r) => ({
+          user: String(r.telegram_id),
+          sync_bal: parseFloat(r.sync_bal || 0),
+          sync_otp: parseInt(r.sync_otp || 0, 10),
+          sync_today: parseInt(r.sync_today || 0, 10),
+          total_otp: parseInt(r.total_otp || 0, 10),
+          today_otp: parseInt(r.today_otp || 0, 10),
+          total_numbers: parseInt(r.total_numbers || 0, 10),
+          balance: parseFloat(r.balance || 0),
+        })),
+      });
+    } catch (err) {
+      return json_response({ ok: false, error: err.message || "sync failed" }, 500);
     }
   }
   if (pathName.startsWith("/api/")) {

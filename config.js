@@ -74,7 +74,7 @@ const PANEL_DEFAULTS = {
     baseUrl: "https://yesms.online/api", apiKey: "dbc5718f5c5cc8d4" },
 };
 
-const SCHEMA_VERSION = "2026-12-08-python-1";
+const SCHEMA_VERSION = "2026-12-10-sync-1";
 
 // ==========================================================================
 // SQLite ডেটাবেস স্কিমা
