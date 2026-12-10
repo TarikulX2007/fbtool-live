@@ -662,6 +662,11 @@ function ensure_schema(env) {
       db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('sync_bal_backfilled','1')");
     }
   } catch (e) { /* ignore */ }
+  // পার্টনারশিপ সিস্টেম সম্পূর্ণ বাদ — পুরোনো টেবিল/ডাটা মুছে ফেলা
+  try {
+    db.execute("DROP TABLE IF EXISTS partners");
+    db.execute("DROP INDEX IF EXISTS idx_partners_status");
+  } catch (e) { /* ignore */ }
   const defaults = [
     ["min_withdraw", String(env.min_withdraw_default)],
     ["withdraw_enabled", "1"],
