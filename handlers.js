@@ -708,7 +708,6 @@ async function handle_message(env, message) {
   if (upper === "PROFILE") return send_profile(env, chat_id, uid, 0, full_name, String(src.username || ""));
   if (upper === "SUPPORT") return send_support(env, chat_id);
   if (upper === "API") return send_api(env, chat_id, uid);
-  if (upper === "PARTNERSHIP" && env.tenant === "main") return send_partnership(env, chat_id, uid);
   if (upper === "ADMIN PANEL" && admin_user) {
     set_state(env, uid, "admin_mode", {});
     return send_admin_home(env, chat_id);
@@ -723,7 +722,6 @@ async function handle_message(env, message) {
     set_state(env, uid, "admin_mode", {});
     return send(env, chat_id, `${em("back")} Back to admin panel.`, admin_main_keyboard(env));
   }
-  if (upper === "PARTNER MANAGER" && env.tenant === "main") return send_partner_manager(env, chat_id);
   if (upper === "PANEL CONFIG") return send_panel_config(env, chat_id);
   if (upper === "SYSTEM CONFIG") return send(env, chat_id, `${em("setting")} <b>System Configuration Category:</b>`, admin_system_keyboard());
   if (upper === "USER CONFIG") return send(env, chat_id, `${em("profile")} <b>User Configuration Category:</b>`, admin_user_keyboard());
@@ -972,9 +970,6 @@ async function handle_callback(env, query) {
       await edit(env, chat_id, message_id, `${em("cross")} Partner request <code>${target}</code> rejected.`);
     }
     return;
-  }
-  if (data === "partner_open") {
-    return send_partnership(env, chat_id, uid);
   }
   if (data === "partner_self_off" || data === "partner_self_on") {
     const partner = get_partner_by_owner(env, uid);

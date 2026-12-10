@@ -31,7 +31,6 @@ function main_keyboard(env, user_id) {
     [rp("PROFILE", "profile", "primary"), rp("LEADERBOARD", "leader_board", "primary")],
     [rp("API", "key", "primary"), rp("SUPPORT", "msg", "success")],
   ];
-  if (env.tenant === "main") rows.push([rp("PARTNERSHIP", "gift_box", "primary")]);
   if (is_admin(env, user_id)) rows.push([rp("ADMIN PANEL", "admin", "danger")]);
   return rkb(rows);
 }
@@ -87,7 +86,7 @@ const MENU_BUTTONS = new Set([
   "BROADCAST", "SYSTEM CONFIG", "USER CONFIG", "SECURITY & JOIN", "NOTICE & B-CAST",
   "JOIN ALERT", "ADD BALANCE", "REMOVE BALANCE", "STATUS CHECK", "USER BALANCES",
   "ADD ADMIN", "REMOVE ADMIN", "SET OTP BONUS", "REFERRAL BONUS", "SET FORCE JOIN",
-  "JOIN ON/OFF", "PARTNERSHIP", "PARTNER MANAGER", "PANEL CONFIG",
+  "JOIN ON/OFF", "PANEL CONFIG",
 ]);
 
 function normalize_button_text(text) {
