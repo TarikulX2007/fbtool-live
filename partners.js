@@ -107,6 +107,8 @@ function partner_env(env, partner) {
     public_url: env.public_url,
   });
   penv.username = String(partner.bot_username || "");
+  // সাব-বটের সব মেসেজ অবশ্যই নিজের টোকেনে যাবে (notify_token = মেইন বট)
+  penv.notify_token = String(partner.bot_token || "");
   ensure_schema(penv);
   penv.panels = load_panels(penv);
   return penv;
